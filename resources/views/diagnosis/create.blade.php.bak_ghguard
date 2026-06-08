@@ -1,0 +1,489 @@
+@extends('layouts.app')
+
+@section('title', __('scan_paddy'))
+
+@section('content')
+<div class="min-h-screen bg-gray-50">
+    @include('components.navigation')
+
+    <div class="px-4 pt-4 pb-4 max-w-6xl mx-auto">
+
+        <!-- Page Title -->
+        <div class="mb-4 text-center">
+            <h1 class="text-2xl font-bold text-gray-800">Paddy Leaf Diagnosis</h1>
+            <p class="text-sm text-gray-500 mt-1">Upload a paddy leaf image to detect disease</p>
+        </div>
+
+        <!-- Not Paddy Leaf Error Banner -->
+        @if(session('not_paddy_leaf'))
+        <div class="mb-4 bg-orange-50 border border-orange-300 rounded-xl p-4 max-w-2xl mx-auto">
+            <div class="flex items-start gap-3">
+                <div class="text-3xl">🌾</div>
+                <div class="flex-1">
+                    <h3 class="font-bold text-orange-800 text-base mb-1">Image Not Recognised as a Paddy Leaf</h3>
+                    <p class="text-sm text-orange-700 mb-3">{{ session('error_message') }}</p>
+                    <p class="text-xs font-semibold text-orange-800 mb-1">Tips for a better result:</p>
+                    <ul class="text-xs text-orange-700 space-y-1">
+                        @foreach(session('tips', []) as $tip)
+                        <li class="flex items-start gap-1"><span class="text-orange-500 mt-0.5">✓</span> {{ $tip }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+        </div>
+        @endif
+
+        <!-- Selected Greenhouse Dropdown (Matching FYP p.56) -->
+        <div class="mb-4 max-w-xs mx-auto">
+            <select id="greenhouseSelect"
+                    class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white">
+                <option value="">Selected Greenhouse:</option>
+                @foreach($greenhouses ?? [] as $greenhouse)
+                <option value="{{ $greenhouse->id }}">{{ $greenhouse->name }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <!-- Two Column Layout (Matching FYP p.56) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+            
+            <!-- Left: Upload Paddy Leaf Image -->
+            <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
+                <div class="bg-gray-100 px-4 py-2 border-b border-gray-200 rounded-t-lg">
+                    <h2 class="font-bold text-gray-800">Upload Paddy Leaf Image</h2>
+                </div>
+                <div class="p-4">
+                    <!-- Upload Photo Label -->
+                    <div class="mb-4 text-center">
+                        <p class="text-lg font-semibold text-gray-800">
+                            <i class="fas fa-upload text-green-600 mr-2"></i>Upload Photo Here
+                        </p>
+                        <p class="text-sm text-gray-500 mt-1">Select or capture an image of the paddy leaf</p>
+                    </div>
+
+                    <!-- File inputs: one for gallery, one for camera -->
+                    <input type="file" id="fileInput"   accept="image/*"                class="hidden" onchange="handleFileSelected(this)">
+                    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleFileSelected(this)">
+
+                    <!-- Action Buttons - Mobile Friendly -->
+                    <div class="flex justify-center gap-3 mb-4">
+                        <button type="button" onclick="document.getElementById('fileInput').click()"
+                                class="flex-1 max-w-[180px] px-4 py-3 bg-green-600 text-white rounded-xl hover:bg-green-700 font-semibold shadow-md text-sm">
+                            <i class="fas fa-image mr-2"></i>Choose Image
+                        </button>
+                        <button type="button" onclick="document.getElementById('cameraInput').click()"
+                                class="flex-1 max-w-[180px] px-4 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 font-semibold shadow-md text-sm">
+                            <i class="fas fa-camera mr-2"></i>Take Photo
+                        </button>
+                    </div>
+
+                    <!-- Drop zone (shown before upload) -->
+                    <div id="dropZone" 
+                         class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer hover:border-green-500 hover:bg-green-50 transition"
+                         onclick="document.getElementById('fileInput').click()">
+                        <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-2"></i>
+                        <p class="text-gray-600 text-sm">or drag and drop image here</p>
+                    </div>
+
+                    <!-- Image Preview (shown after upload) -->
+                    <div id="imagePreviewContainer" class="hidden">
+                        <div class="border-2 border-green-500 rounded-lg overflow-hidden">
+                            <img id="previewImage" src="" alt="Uploaded" class="w-full h-48 object-cover">
+                        </div>
+                        <div class="mt-2 p-3 bg-green-100 border border-green-300 rounded-lg flex items-center gap-2">
+                            <i class="fas fa-check-circle text-green-600 text-xl"></i>
+                            <div>
+                                <p class="text-sm font-bold text-green-800">Image Ready</p>
+                                <p id="filenameText" class="text-xs text-green-700"></p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="clearImage()" class="mt-2 text-xs text-red-500 underline">Remove image</button>
+                    </div>
+
+                    <!-- Camera view (desktop fallback only) -->
+                    <div id="cameraContainer" class="hidden">
+                        <video id="cameraVideo" autoplay playsinline class="w-full h-48 object-cover rounded-lg border-2 border-blue-400"></video>
+                        <div class="flex gap-2 mt-2">
+                            <button type="button" onclick="captureFromCamera()" class="flex-1 py-2 bg-green-600 text-white rounded-lg font-semibold">📸 Capture</button>
+                            <button type="button" onclick="stopCamera()" class="flex-1 py-2 bg-gray-400 text-white rounded-lg font-semibold">Cancel</button>
+                        </div>
+                    </div>
+
+                    <!-- Analyze Button -->
+                    <div class="text-center mt-4">
+                        <button type="button" id="analyzeBtn" onclick="doAnalyze()" disabled
+                                class="w-full max-w-xs px-8 py-3 bg-gray-300 text-gray-500 rounded-xl font-semibold cursor-not-allowed text-base" >
+                            <i class="fas fa-search mr-2"></i>Analyze Image
+                        </button>
+                    </div>
+
+                    <!-- Note -->
+                    <p class="text-xs text-gray-500 text-center mt-3">Use a clear close-up image of the leaf for best results.</p>
+                </div>
+            </div>
+
+            <!-- Right: Latest Diagnosis (Matching FYP p.56) -->
+            @php
+                $latest = isset($recentDiagnoses) ? $recentDiagnoses->first() : null;
+                if ($latest) {
+                    $ldDiseaseMap = [
+                        'normal'                => 'Healthy',
+                        'healthy'               => 'Healthy',
+                        'rice_blast'            => 'Rice Blast',
+                        'brown_spot'            => 'Brown Spot',
+                        'bacterial_leaf_blight' => 'Bacterial Leaf Blight',
+                        'leaf_smut'             => 'Leaf Smut',
+                        'tungro'                => 'Tungro Virus',
+                    ];
+                    $ldName      = $ldDiseaseMap[$latest->predicted_disease] ?? ucwords(str_replace('_', ' ', $latest->predicted_disease));
+                    $ldHealthy   = in_array($latest->predicted_disease, ['healthy', 'normal']);
+                    $ldConf      = $latest->confidence <= 1 ? round($latest->confidence * 100, 1) : round($latest->confidence, 1);
+                    $ldSevColor  = match($latest->severity ?? '') {
+                        'low'      => 'text-green-600',
+                        'medium'   => 'text-yellow-600',
+                        'high'     => 'text-orange-600',
+                        'critical' => 'text-red-600',
+                        default    => $ldHealthy ? 'text-green-600' : 'text-gray-700',
+                    };
+                    $ldRec = $latest->treatment_recommendation;
+                    if (is_array($ldRec)) $ldRec = implode(' ', $ldRec);
+                    $ldRec = $ldRec ?? '—';
+                }
+            @endphp
+            <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
+                <div class="bg-gray-100 px-4 py-2 border-b border-gray-200 rounded-t-lg flex items-center justify-between">
+                    <h2 class="font-bold text-gray-800">Latest Diagnosis</h2>
+                    @if($latest)
+                    <a href="{{ route('diagnosis.show', $latest) }}" class="text-xs text-green-600 hover:text-green-800 font-medium">View details →</a>
+                    @endif
+                </div>
+                <div class="p-4">
+                    @if($latest)
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Disease:</label>
+                            <input type="text" value="{{ $ldName }}" readonly
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-sm {{ $ldHealthy ? 'text-green-700' : 'text-gray-800' }}">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Severity:</label>
+                            <input type="text" value="{{ $ldHealthy ? 'None' : ucfirst($latest->severity ?? '—') }}" readonly
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-sm {{ $ldSevColor }}">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Confidence:</label>
+                            <input type="text" value="{{ $ldConf }}%" readonly
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Diagnosed at:</label>
+                            <input type="text" value="{{ ($latest->diagnosed_at ?? $latest->created_at)?->format('Y-m-d H:i') ?? '—' }}" readonly
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Recommendation:</label>
+                            <textarea readonly rows="2"
+                                      class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-sm">{{ $ldRec }}</textarea>
+                        </div>
+                    </div>
+                    @else
+                    <div class="flex flex-col items-center justify-center py-10 text-gray-400">
+                        <i class="fas fa-microscope text-4xl mb-3"></i>
+                        <p class="text-sm font-medium">No diagnosis yet</p>
+                        <p class="text-xs mt-1">Upload a paddy leaf image to get started</p>
+                    </div>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <!-- Diagnosis History Table -->
+        <div class="bg-white border border-gray-200 rounded-lg shadow-sm">
+            <div class="bg-gray-100 px-4 py-2 border-b border-gray-200 rounded-t-lg flex items-center justify-between">
+                <h2 class="font-bold text-gray-800">Diagnosis History</h2>
+                @if(isset($recentDiagnoses) && $recentDiagnoses->count() > 0)
+                <span class="text-xs text-gray-500">{{ $recentDiagnoses->count() }} record(s)</span>
+                @endif
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700 border-b">Image</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700 border-b">Date/Time</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700 border-b">Greenhouse</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700 border-b">Disease</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700 border-b">Confidence</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700 border-b">Severity</th>
+                            <th class="px-4 py-2 text-left font-semibold text-gray-700 border-b">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($recentDiagnoses ?? [] as $d)
+                        @php
+                            $diseaseMap = [
+                                'normal'                   => 'Healthy',
+                                'healthy'                  => 'Healthy',
+                                'blast'                    => 'Rice Blast',
+                                'brown_spot'               => 'Brown Spot',
+                                'bacterial_leaf_blight'    => 'Bacterial Leaf Blight',
+                                'bacterial_leaf_streak'    => 'Bacterial Leaf Streak',
+                                'bacterial_panicle_blight' => 'Bacterial Panicle Blight',
+                                'black_stem_borer'         => 'Black Stem Borer',
+                                'downy_mildew'             => 'Downy Mildew',
+                                'hispa'                    => 'Hispa',
+                                'leaf_roller'              => 'Leaf Roller',
+                                'tungro'                   => 'Tungro Virus',
+                                'white_stem_borer'         => 'White Stem Borer',
+                                'yellow_stem_borer'        => 'Yellow Stem Borer',
+                            ];
+                            $displayName = $diseaseMap[$d->predicted_disease] ?? ucwords(str_replace('_', ' ', $d->predicted_disease));
+                            $isHealthy = in_array($d->predicted_disease, ['normal', 'healthy']);
+                            $severityColor = match($d->severity) {
+                                'low'      => 'bg-green-100 text-green-700',
+                                'medium'   => 'bg-yellow-100 text-yellow-700',
+                                'high'     => 'bg-red-100 text-red-700',
+                                'critical' => 'bg-red-200 text-red-800',
+                                default    => 'bg-gray-100 text-gray-700',
+                            };
+                            $diseaseColor = $isHealthy ? 'bg-green-100 text-green-700' : match($d->severity) {
+                                'low'      => 'bg-green-100 text-green-700',
+                                'medium'   => 'bg-yellow-100 text-yellow-700',
+                                'high'     => 'bg-red-100 text-red-700',
+                                'critical' => 'bg-red-200 text-red-800',
+                                default    => 'bg-gray-100 text-gray-700',
+                            };
+                        @endphp
+                        <tr class="border-b hover:bg-gray-50 cursor-pointer" onclick="window.location='{{ route('diagnosis.show', $d) }}'">
+                            <td class="px-4 py-2">
+                                @if($d->image_path && Storage::disk('public')->exists($d->image_path))
+                                <a href="{{ route('diagnosis.show', $d) }}" onclick="event.stopPropagation()">
+                                    <img src="{{ Storage::url($d->image_path) }}"
+                                         alt="Paddy leaf"
+                                         class="w-14 h-14 object-cover rounded-lg border border-gray-200 shadow-sm hover:scale-110 transition-transform">
+                                </a>
+                                @else
+                                <div class="w-14 h-14 bg-gray-100 rounded-lg border border-gray-200 flex items-center justify-center">
+                                    <i class="fas fa-leaf text-gray-400 text-lg"></i>
+                                </div>
+                                @endif
+                            </td>
+                            <td class="px-4 py-2 text-gray-800">
+                                {{ ($d->diagnosed_at ?? $d->created_at)?->format('Y-m-d H:i') ?? '—' }}
+                            </td>
+                            <td class="px-4 py-2 text-gray-600">
+                                {{ $d->greenhouse?->name ?? '—' }}
+                            </td>
+                            <td class="px-4 py-2">
+                                <span class="px-2 py-1 {{ $diseaseColor }} rounded text-xs font-medium">
+                                    {{ $displayName }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-2 text-gray-700 font-medium">
+                                {{ number_format($d->confidence * 100, 1) }}%
+                            </td>
+                            <td class="px-4 py-2">
+                                <span class="px-2 py-1 {{ $severityColor }} rounded text-xs font-medium capitalize">
+                                    {{ ucfirst($d->severity) }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-2">
+                                <a href="{{ route('diagnosis.show', $d) }}"
+                                   onclick="event.stopPropagation()"
+                                   class="text-green-600 hover:text-green-800 text-xs font-medium">
+                                    View →
+                                </a>
+                            </td>
+                        </tr>
+                        @empty
+                        <tr>
+                            <td colspan="7" class="px-4 py-8 text-center text-gray-400">
+                                <i class="fas fa-microscope text-3xl mb-2 block"></i>
+                                No diagnosis records yet. Upload a paddy leaf image to get started.
+                            </td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- Tips Card -->
+        <div class="mt-4 bg-blue-50 border border-blue-200 rounded-xl p-4">
+            <div class="flex items-start space-x-3">
+                <i class="fas fa-lightbulb text-blue-500 text-xl mt-1"></i>
+                <div>
+                    <h3 class="font-semibold text-blue-900">{{ __('scanning_tips') }}</h3>
+                    <ul class="text-sm text-blue-700 mt-2 space-y-1">
+                        <li>• {{ __('tip_good_lighting') }}</li>
+                        <li>• {{ __('tip_clear_leaf') }}</li>
+                        <li>• {{ __('tip_close_up') }}</li>
+                        <li>• {{ __('tip_avoid_shadow') }}</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+    </div><!-- end inner content div -->
+
+    <!-- Hidden Form for Submission -->
+    <form id="diagnosisForm" method="POST" action="{{ route('diagnosis.store') }}" enctype="multipart/form-data" class="hidden">
+        @csrf
+        <input type="hidden" name="greenhouse_id" id="greenhouseIdInput">
+        <input type="file" name="image" id="formImageInput" class="hidden">
+    </form>
+
+</div><!-- end outer wrapper -->
+
+@section('scripts')
+<script>
+var capturedDataUrl = null;
+var capturedFile    = null;   // keep the original File object for direct submission
+var cameraStream    = null;
+
+function enableAnalyze() {
+    var btn = document.getElementById('analyzeBtn');
+    btn.disabled = false;
+    btn.className = 'w-full max-w-xs px-8 py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 cursor-pointer text-base';
+}
+
+function disableAnalyze() {
+    var btn = document.getElementById('analyzeBtn');
+    btn.disabled = true;
+    btn.className = 'w-full max-w-xs px-8 py-3 bg-gray-300 text-gray-500 rounded-xl font-semibold cursor-not-allowed text-base';
+}
+
+function handleFileSelected(input) {
+    var file = input.files[0];
+    if (!file) return;
+    capturedFile = file;
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        capturedDataUrl = e.target.result;
+        document.getElementById('previewImage').src = capturedDataUrl;
+        document.getElementById('filenameText').textContent = file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)';
+        document.getElementById('dropZone').classList.add('hidden');
+        document.getElementById('imagePreviewContainer').classList.remove('hidden');
+        enableAnalyze();
+    };
+    reader.readAsDataURL(file);
+}
+
+function clearImage() {
+    capturedDataUrl = null;
+    capturedFile    = null;
+    document.getElementById('fileInput').value   = '';
+    document.getElementById('cameraInput').value = '';
+    document.getElementById('imagePreviewContainer').classList.add('hidden');
+    document.getElementById('dropZone').classList.remove('hidden');
+    disableAnalyze();
+}
+
+async function startCameraCapture() {
+    try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        document.getElementById('cameraVideo').srcObject = cameraStream;
+        document.getElementById('cameraContainer').classList.remove('hidden');
+        document.getElementById('dropZone').classList.add('hidden');
+    } catch (err) {
+        alert('Camera not available. Please use Take Photo or Choose Image instead.');
+    }
+}
+
+function captureFromCamera() {
+    var video = document.getElementById('cameraVideo');
+    var canvas = document.createElement('canvas');
+    canvas.width  = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    capturedDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    capturedFile = null; // will use dataURL path
+    stopCamera();
+    document.getElementById('previewImage').src = capturedDataUrl;
+    document.getElementById('filenameText').textContent = 'Camera capture';
+    document.getElementById('cameraContainer').classList.add('hidden');
+    document.getElementById('imagePreviewContainer').classList.remove('hidden');
+    enableAnalyze();
+}
+
+function stopCamera() {
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(function(t) { t.stop(); });
+        cameraStream = null;
+    }
+    document.getElementById('cameraContainer').classList.add('hidden');
+    if (!capturedDataUrl) {
+        document.getElementById('dropZone').classList.remove('hidden');
+    }
+}
+
+async function doAnalyze() {
+    if (!capturedDataUrl && !capturedFile) { alert('Please select an image first.'); return; }
+    var btn = document.getElementById('analyzeBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Analyzing...';
+    btn.className = 'w-full max-w-xs px-8 py-3 bg-yellow-500 text-white rounded-xl font-semibold text-base';
+
+    // Set greenhouse
+    var ghSelect = document.getElementById('greenhouseSelect');
+    document.getElementById('greenhouseIdInput').value = ghSelect ? ghSelect.value : '';
+
+    // Try DataTransfer (desktop) first, fall back to FormData submit (mobile)
+    try {
+        var fileToUse = capturedFile;
+        if (!fileToUse && capturedDataUrl) {
+            var res  = await fetch(capturedDataUrl);
+            var blob = await res.blob();
+            fileToUse = new File([blob], 'paddy-leaf.jpg', { type: 'image/jpeg' });
+        }
+        var dt = new DataTransfer();
+        dt.items.add(fileToUse);
+        document.getElementById('formImageInput').files = dt.files;
+        document.getElementById('diagnosisForm').submit();
+    } catch (e) {
+        // Mobile fallback: submit via FormData + fetch then redirect
+        var formData = new FormData();
+        formData.append('_token', document.querySelector('input[name=_token]').value);
+        formData.append('greenhouse_id', document.getElementById('greenhouseIdInput').value);
+        if (capturedFile) {
+            formData.append('image', capturedFile);
+        } else {
+            var res2  = await fetch(capturedDataUrl);
+            var blob2 = await res2.blob();
+            formData.append('image', new File([blob2], 'paddy-leaf.jpg', { type: 'image/jpeg' }));
+        }
+        var response = await fetch('{{ route("diagnosis.store") }}', { method: 'POST', body: formData });
+        var json = await response.json();
+        if (json.success && json.redirect) {
+            window.location.href = json.redirect;
+        } else {
+            alert('Upload failed. Please try again.');
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-search mr-2"></i>Analyze Image';
+            enableAnalyze();
+        }
+    }
+}
+
+function scannerApp() {
+    return {
+        selectedGreenhouse: '',
+        init() {}
+    };
+}
+</script>
+
+<style>
+.scan-line {
+    animation: scan 2s linear infinite;
+}
+
+@keyframes scan {
+    0% { top: 0; }
+    50% { top: 100%; }
+    100% { top: 0; }
+}
+
+[x-cloak] { display: none !important; }
+</style>
+@endsection
