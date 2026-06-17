@@ -157,4 +157,7 @@ return [
     'admin_panel' => 'ADMIN PANEL',
     'all_greenhouses' => 'Greenhouses (All)',
     'action' => 'Action',
+    'disease_risk_advisory' => 'Disease Risk Advisory',
+    'scan_leaf_now' => 'Scan Leaf Now',
+    'no_disease_risk' => 'No elevated disease risk detected.',
 ];

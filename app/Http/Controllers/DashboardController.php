@@ -37,6 +37,67 @@ class DashboardController extends Controller
             ];
         }
         
+        // Disease Risk Advisory — connects IoT readings to disease risk
+        $diseaseRiskAdvisories = [];
+        foreach ($greenhouseData as &$gd) {
+            $reading = $gd['latest_reading'];
+            if ($reading) {
+                $risks = [];
+                // High humidity + warm temp = Blast risk (Ou, 1985)
+                if ($reading->humidity > 85 && $reading->temperature > 25) {
+                    $risks[] = [
+                        'disease' => 'Blast (Rice Blast)',
+                        'disease_bm' => 'Karah (Penyakit Karah)',
+                        'level' => 'high',
+                        'reason_en' => 'Humidity above 85% combined with warm temperature (>' . round($reading->temperature, 1) . '°C) creates ideal conditions for blast spore germination.',
+                        'reason_bm' => 'Kelembapan melebihi 85% digabungkan dengan suhu hangat (>' . round($reading->temperature, 1) . '°C) mewujudkan keadaan ideal untuk percambahan spora karah.',
+                        'action_en' => 'Consider scanning your paddy leaves for early blast symptoms.',
+                        'action_bm' => 'Pertimbangkan untuk mengimbas daun padi anda untuk gejala awal karah.',
+                    ];
+                }
+                // High humidity alone = Brown Spot risk (Mew et al., 1993)
+                elseif ($reading->humidity > 80) {
+                    $risks[] = [
+                        'disease' => 'Brown Spot',
+                        'disease_bm' => 'Bintik Perang',
+                        'level' => 'medium',
+                        'reason_en' => 'Sustained humidity above 80% favours fungal diseases including brown spot.',
+                        'reason_bm' => 'Kelembapan berterusan melebihi 80% menggalakkan penyakit kulat termasuk bintik perang.',
+                        'action_en' => 'Monitor your leaves closely. Scan if you see brown oval lesions.',
+                        'action_bm' => 'Pantau daun anda dengan teliti. Imbas jika anda melihat lesi bujur perang.',
+                    ];
+                }
+                // Low temperature + high humidity = Bacterial Leaf Blight (Mew, 1993)
+                if ($reading->temperature < 22 && $reading->humidity > 75) {
+                    $risks[] = [
+                        'disease' => 'Bacterial Leaf Blight',
+                        'disease_bm' => 'Hawar Daun Bakteria',
+                        'level' => 'medium',
+                        'reason_en' => 'Cool temperature (' . round($reading->temperature, 1) . '°C) with high humidity creates conditions for bacterial infections.',
+                        'reason_bm' => 'Suhu sejuk (' . round($reading->temperature, 1) . '°C) dengan kelembapan tinggi mewujudkan keadaan untuk jangkitan bakteria.',
+                        'action_en' => 'Check for water-soaked lesions on leaf edges.',
+                        'action_bm' => 'Periksa lesi basah di tepi daun.',
+                    ];
+                }
+                // Soil moisture too low = stress makes plants vulnerable
+                if ($reading->soil_moisture < 50) {
+                    $risks[] = [
+                        'disease' => 'General Stress (Pest Vulnerability)',
+                        'disease_bm' => 'Tekanan Am (Kerentanan Perosak)',
+                        'level' => 'low',
+                        'reason_en' => 'Soil moisture below 50% stresses plants, making them more vulnerable to pests like stem borers.',
+                        'reason_bm' => 'Kelembapan tanah di bawah 50% menekan tumbuhan, menjadikan mereka lebih terdedah kepada perosak seperti pengorek batang.',
+                        'action_en' => 'Increase irrigation and monitor for pest damage.',
+                        'action_bm' => 'Tingkatkan pengairan dan pantau kerosakan perosak.',
+                    ];
+                }
+                $gd['disease_risks'] = $risks;
+            } else {
+                $gd['disease_risks'] = [];
+            }
+        }
+        unset($gd); // break reference
+
         // Get recent diagnoses
         $recentDiagnoses = Diagnosis::where('user_id', $user->id)
             ->with('greenhouse')

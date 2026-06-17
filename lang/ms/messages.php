@@ -157,4 +157,7 @@ return [
     'admin_panel' => 'PANEL PENTADBIR',
     'all_greenhouses' => 'Rumah Hijau (Semua)',
     'action' => 'Tindakan',
+    'disease_risk_advisory' => 'Nasihat Risiko Penyakit',
+    'scan_leaf_now' => 'Imbas Daun Sekarang',
+    'no_disease_risk' => 'Tiada risiko penyakit tinggi dikesan.',
 ];
